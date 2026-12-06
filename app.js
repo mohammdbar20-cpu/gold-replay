@@ -874,6 +874,10 @@ function segs(d) {
     return o;
   }
   if (d.type === "hline") return [[{ t: -1e12, p: d.a.p }, { t: 1e12, p: d.a.p }]];
+  if (d.type === "rect") {
+    const a = d.a, b = d.b, c = { t: a.t, p: b.p }, e = { t: b.t, p: a.p };
+    return [[a, c], [c, b], [b, e], [e, a]];
+  }
   const s = [[d.a, d.b]];
   if (d.type === "chan") s.push([{ t: d.a.t, p: d.a.p + d.off }, { t: d.b.t, p: d.b.p + d.off }]);
   return s;
@@ -882,6 +886,7 @@ function handles(d) {
   if (d.type === "pos") return [["e", d.t, d.e], ["sl", d.t, d.sl], ["tp", d.t, d.tp], ["w", d.t2, d.e]];
   if (d.type === "pen") return [];
   if (d.type === "hline") return [["a", l2t(B.n - 1), d.a.p]];
+  if (d.type === "rect") return [["a", d.a.t, d.a.p], ["b", d.b.t, d.b.p], ["c", d.a.t, d.b.p], ["d", d.b.t, d.a.p]];
   const h = [["a", d.a.t, d.a.p], ["b", d.b.t, d.b.p]];
   if (d.type === "chan") {
     const m = (d.a.t + d.b.t) / 2;
@@ -998,8 +1003,15 @@ function draw() {
     const col = d === pend && d.type !== "pen" ? "#fc0" : d.color || "#4aa3ff";
     cx.strokeStyle = rgba(col, d.op == null ? 1 : d.op);
     cx.lineCap = cx.lineJoin = "round";
-    cx.lineWidth = (d.lw || 2) + (d === S.draw[sel] ? 1 : 0);
+    cx.lineWidth = (d.type === "rect" ? d.lw || 1 : d.lw || 2) + (d === S.draw[sel] ? 1 : 0);
     cx.setLineDash(d.ls === 1 ? [8, 5] : d.ls === 2 ? [2, 4] : []);
+    if (d.type === "rect" && d.b && d.fill !== false) {
+      const r = rectBox(d);
+      if (r) {
+        cx.fillStyle = rgba(d.fc || col, d.fo == null ? 0.12 : d.fo);
+        cx.fillRect(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1);
+      }
+    }
     for (const g of pix(d, pw)) {
       if (g.some((v) => v == null)) continue;
       cx.beginPath();
@@ -1030,6 +1042,26 @@ function draw() {
       cx.arc(hx, hy, 8, 0, 7);
       cx.fill();
       cx.stroke();
+    }
+    if (d !== pend && d === S.draw[sel] && d.type === "rect") {
+      const xd = rectDel(d, pw);
+      if (xd) {
+        cx.fillStyle = "rgba(0,0,0,.65)";
+        cx.strokeStyle = col;
+        cx.lineWidth = 1;
+        cx.beginPath();
+        cx.arc(xd.x, xd.y, 8, 0, 7);
+        cx.fill();
+        cx.stroke();
+        cx.strokeStyle = "#fff";
+        cx.lineWidth = 1.5;
+        cx.beginPath();
+        cx.moveTo(xd.x - 3.5, xd.y - 3.5);
+        cx.lineTo(xd.x + 3.5, xd.y + 3.5);
+        cx.moveTo(xd.x + 3.5, xd.y - 3.5);
+        cx.lineTo(xd.x - 3.5, xd.y + 3.5);
+        cx.stroke();
+      }
     }
   }
   cx.restore();
@@ -1063,11 +1095,17 @@ function pix(d, pw) {
 function hitDraw(q) {
   const pw = cv.clientWidth - 60;
   for (let i = S.draw.length - 1; i >= 0; i--) {
-    if (S.draw[i].type === "pos") {
-      if (posHit(S.draw[i], q)) return i;
+    const d = S.draw[i];
+    if (d.type === "pos") {
+      if (posHit(d, q)) return i;
       continue;
     }
-    for (const g of pix(S.draw[i], pw)) {
+    if (d.type === "rect") {
+      const r = rectBox(d);
+      if (r && q.x >= r.x1 - 4 && q.x <= r.x2 + 4 && q.y >= r.y1 - 4 && q.y <= r.y2 + 4) return i;
+      continue;
+    }
+    for (const g of pix(d, pw)) {
       if (g.some((v) => v == null)) continue;
       if (dSeg(q.x, q.y, g[0], g[1], g[2], g[3]) < 18) return i;
     }
@@ -1101,6 +1139,20 @@ function mag(q) {
   return best == null ? q : { x: XI(i), y: Y(best), t: B.U[i], p: best };
 }
 const P2 = (q) => ({ t: q.t, p: q.p });
+function rectBox(d) {
+  const x1 = X(d.a && d.a.t), y1 = Y(d.a && d.a.p), x2 = X(d.b && d.b.t), y2 = Y(d.b && d.b.p);
+  if ([x1, y1, x2, y2].some((v) => v == null)) return null;
+  return { x1: Math.min(x1, x2), y1: Math.min(y1, y2), x2: Math.max(x1, x2), y2: Math.max(y1, y2) };
+}
+function rectDel(d, pw) {
+  const r = rectBox(d);
+  if (!r) return null;
+  const W = pw == null ? cv.clientWidth - 60 : pw, H = cv.clientHeight;
+  let x = r.x2 + 16, y = r.y1 - 16;
+  if (x > W - 10) x = r.x2 - 16;
+  if (y < 10) y = r.y1 + 16;
+  return { x, y };
+}
 function rgba(h, a) {
   if (!h || h[0] !== "#") return h;
   const n = parseInt(h.length === 4 ? h.slice(1).split("").map((c) => c + c).join("") : h.slice(1), 16);
@@ -1127,8 +1179,9 @@ let popTarget = "color";
 function stylePopUI() {
   const d = S.draw[sel];
   if (!d) return;
-  const isC = d.type === "chan";
+  const isC = d.type === "chan" || d.type === "rect";
   $("pFillRow").style.display = isC ? "" : "none";
+  if ($("pFill")) $("pFill").textContent = d.type === "rect" ? "\u25A8 \u062E\u0644\u0641\u064A\u0629 \u0627\u0644\u0645\u0631\u0628\u0639" : "\u25A8 \u062E\u0644\u0641\u064A\u0629 \u0627\u0644\u0642\u0646\u0627\u0629";
   const cur = popTarget === "fc" ? d.fc || d.color || "#4aa3ff" : d.color || "#4aa3ff";
   document.querySelectorAll("#stylePop .pc").forEach((b) => b.classList.toggle("on", b.dataset.pc === cur));
   $("pOp").value = Math.round(100 * (popTarget === "fc" ? d.fo == null ? 0.1 : d.fo : d.op == null ? 1 : d.op));
@@ -1297,7 +1350,7 @@ function select(i) {
     if (sel >= 0) {
       const d = S.draw[sel];
       $("sExt").classList.toggle("on", !!d.ext);
-      $("sExt").style.display = d.type === "hline" || d.type === "pen" || d.type === "pos" ? "none" : "";
+      $("sExt").style.display = d.type === "hline" || d.type === "pen" || d.type === "pos" || d.type === "rect" ? "none" : "";
       $("sExec").style.display = d.type === "pos" && d.st === "draft" ? "" : "none";
       $("sColor").style.display = d.type === "pos" ? "none" : "";
     }
@@ -1357,6 +1410,12 @@ cv.addEventListener("pointerdown", (e) => {
       delete pend.stage;
       finish(pend);
     }
+  } else if (mode === "rect") {
+    if (!pend) pend = applyLast({ type: "rect", a: P2(qm), b: P2(qm), color: "#4aa3ff", lw: 1, fill: true, fo: 0.12 });
+    else {
+      pend.b = P2(qm);
+      finish(pend);
+    }
   } else if (mode === "long" || mode === "short") {
     finish(newPos(mode === "long" ? "buy" : "sell", q));
     if (!Q && !window.__course) execPos();
@@ -1371,6 +1430,16 @@ cv.addEventListener("pointerdown", (e) => {
       save();
     }
   } else {
+    if (sel >= 0 && S.draw[sel] && S.draw[sel].type === "rect") {
+      const xd = rectDel(S.draw[sel]);
+      if (xd && Math.hypot(q.x - xd.x, q.y - xd.y) < 16) {
+        snap();
+        S.draw.splice(sel, 1);
+        save();
+        select(-1);
+        return;
+      }
+    }
     const cand = mode === "edit" ? S.draw.map((d, i2) => i2).reverse() : sel >= 0 ? [sel] : [];
     for (const i2 of cand) {
       const d = S.draw[i2], k = hitHandle(d, q);
@@ -1467,6 +1536,17 @@ cv.addEventListener("pointermove", (e) => {
           }
         }
       }
+    } else if (d.type === "rect") {
+      const m = mag(q);
+      if (drag.k === "a") d.a = { t: m.t, p: m.p };
+      else if (drag.k === "b") d.b = { t: m.t, p: m.p };
+      else if (drag.k === "c") {
+        d.a = { t: m.t, p: d.a.p };
+        d.b = { t: d.b.t, p: m.p };
+      } else if (drag.k === "d") {
+        d.b = { t: m.t, p: d.b.p };
+        d.a = { t: d.a.t, p: m.p };
+      }
     } else if (drag.k === "c") d.off = q.p - lineP(d.a, d.b, q.t);
     else {
       const m = mag(q);
@@ -1508,7 +1588,7 @@ cv.addEventListener("pointerup", (e) => {
     return;
   }
   if (pend && down && q.t != null && Math.hypot(q.x - down.x, q.y - down.y) > 15) {
-    if (pend.type === "tline") {
+    if (pend.type === "tline" || pend.type === "rect") {
       pend.b = P2(mag(q));
       finish(pend);
     } else if (pend.stage === 1) {
@@ -1841,7 +1921,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     $("sDel").click();
   } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-    const m = { h: "hline", t: "tline", c: "chan", e: "edit", d: "del", p: "pen", l: "long", s: "short" }[k.toLowerCase()];
+    const m = { h: "hline", t: "tline", c: "chan", r: "rect", e: "edit", d: "del", p: "pen", l: "long", s: "short" }[k.toLowerCase()];
     if (m) setMode(m);
     else if (k.toLowerCase() === "m") $("bMag").click();
   }

@@ -375,7 +375,10 @@
     "\u0645\u0624\u0634\u0631 \u0627\u0644\u0645\u0627\u0643\u062F": "MACD-Indikator",
     "\u0633\u0631\u064A\u0639": "Schnell",
     "\u0628\u0637\u064A\u0621": "Langsam",
-    "\u0625\u0634\u0627\u0631\u0629": "Signal"
+    "\u0625\u0634\u0627\u0631\u0629": "Signal",
+    "\u0645\u0631\u0628\u0639 / \u0645\u0633\u062A\u0637\u064A\u0644": "Rechteck",
+    "\u062E\u0644\u0641\u064A\u0629 \u0627\u0644\u0645\u0631\u0628\u0639": "Rechteck-Hintergrund",
+    "\u0645\u0631\u0628\u0639": "Rechteck"
   };
   var KEYS = Object.keys(D).sort(function(a, b) {
     return b.length - a.length;
